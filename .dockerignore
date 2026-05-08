@@ -7,5 +7,5 @@ __pycache__
 *.md
 .DS_Store
 
-# Artefatos grandes montados em runtime (./model:/app/model); não entram no contexto do build
-model/
+# Artefatos grandes montados em runtime (./data:/app/data); não entram no contexto do build
+data/

@@ -7,7 +7,7 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./model:/app/model
+      - ./data:/app/data
     environment:
       - PYTHONPATH=/app
     working_dir: /app

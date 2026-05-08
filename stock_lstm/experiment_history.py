@@ -1,4 +1,8 @@
-"""Histórico de corridas de treino: arquiva métricas e parâmetros antes de sobrescrever artefatos."""
+"""Histórico de corridas de treino: arquiva métricas e parâmetros antes de sobrescrever artefatos.
+
+Funções principais — upsert_completed_run, find_baseline_for_comparison,
+print_comparison_vs_previous, dump_history_summary (usada por compare_experiments).
+"""
 
 from __future__ import annotations
 
@@ -8,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
-from stock_lstm.paths import CONFIG_PATH, MODEL_DIR
+from stock_lstm.paths import CONFIG_PATH, DATA_DIR
 
 # Chaves que definem “mesma corrida” para deduplicar o histórico (epochs_ran não entra — só CLI/config).
 _DEDUP_KEYS: tuple[str, ...] = (
@@ -23,7 +27,7 @@ _DEDUP_KEYS: tuple[str, ...] = (
 )
 
 HISTORY_FILENAME = "experiments_history.json"
-HISTORY_PATH = MODEL_DIR / HISTORY_FILENAME
+HISTORY_PATH = DATA_DIR / HISTORY_FILENAME
 
 # Ordem de desempate: todas quanto menor melhor; MAPE primeiro (foco item 2 / escala relativa).
 _METRIC_KEYS_LEX: tuple[str, ...] = ("mape", "mae", "rmse")
@@ -164,7 +168,7 @@ def load_experiment_history() -> list[dict[str, Any]]:
 
 
 def _save_history_list(runs: list[dict[str, Any]]) -> None:
-    MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
     with HISTORY_PATH.open("w", encoding="utf-8") as f:
         json.dump(runs, f, indent=2, ensure_ascii=False)
 

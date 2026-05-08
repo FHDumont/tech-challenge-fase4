@@ -12,9 +12,9 @@ Projeto acadêmico (FIAP / Pós Machine Learning Engineering): pipeline completa
 | Pré-processamento | Normalização MinMax, janelas deslizantes (`lookback`) |
 | Modelo LSTM | Duas camadas LSTM + Dense, dropout, otimizador Adam |
 | Treino / hiperparâmetros (item 2) | Parte dos dados para treino (~70%), validação (~15%) e teste (~15%); `model.fit` com `validation_data`; hiperparâmetros via CLI; EarlyStopping/ReduceLROnPlateau monitoram `val_loss`. Ver **seção 2.1** para baterias de testes e **histórico automático de corridas**. |
-| Avaliação (item 2) | MAE, RMSE e **MAPE nos dados de validação** após o treino, impressos no terminal e em `model/val_metrics.json`. |
-| Avaliação final (teste) | MAE, RMSE e MAPE no conjunto de **teste** (hold-out), em `model/test_metrics.json` — usar para relatório depois de escolher hiperparâmetros. |
-| Salvar modelo (item 3) | `model/lstm_model.keras`, `model/close_scaler.pkl`, `model/training_config.json` — após desempenho satisfatório (ver **seção 2.1** abaixo) |
+| Avaliação (item 2) | MAE, RMSE e **MAPE nos dados de validação** após o treino, impressos no terminal e em `data/val_metrics.json`. |
+| Avaliação final (teste) | MAE, RMSE e MAPE no conjunto de **teste** (hold-out), em `data/test_metrics.json` — usar para relatório depois de escolher hiperparâmetros. |
+| Salvar modelo (item 3) | `data/lstm_model.keras`, `data/close_scaler.pkl`, `data/training_config.json` — após desempenho satisfatório (ver **seção 2.1** abaixo) |
 | API REST | FastAPI — `POST /predict` com histórico de fechamentos; `GET /predict/latest` (busca fechamentos no Yahoo pelo `symbol`/`lookback` de `training_config.json`); `GET /health` |
 | Monitoramento | `GET /metrics` (Prometheus) + histograma customizado `stock_lstm_prediction_seconds`; stack opcional com Prometheus no `docker-compose.yml` |
 
@@ -32,7 +32,8 @@ Projeto acadêmico (FIAP / Pós Machine Learning Engineering): pipeline completa
 │   ├── inference.py              # Carrega artefatos e prevê
 │   ├── metrics.py                # MAE, RMSE, MAPE
 │   └── paths.py                  # Caminhos dos artefatos
-├── model/                   # Gerado após o treino (volume Docker)
+├── data/                   # Gerado após o treino (volume Docker)
+├── Instruction Video.md    # Roteiro do vídeo e mapa classe/função → demonstração
 ├── Dockerfile
 ├── docker-compose.yml       # API e Prometheus
 ├── prometheus.yml
@@ -59,15 +60,15 @@ export PYTHONPATH="$(pwd)"  # Windows: set PYTHONPATH=%CD%
 
 ### 2. Treinar o modelo
 
-Exemplo alinhado ao enunciado (Disney `DIS`):
+Exemplo alinhado ao enunciado (Cisco `CSCO`):
 
 ```bash
-python -m stock_lstm.train --symbol DIS --start 2018-01-01 --end 2024-07-20
+python -m stock_lstm.train --symbol CSCO --start 2018-01-01 --end 2026-05-07
 ```
 
 Parâmetros úteis: `--lookback 60`, `--epochs 80`, `--batch-size 32`, `--lstm-units 64`, `--dropout 0.2`.
 
-Artefatos gerados em `model/`:
+Artefatos gerados em `data/`:
 
 - `lstm_model.keras`
 - `close_scaler.pkl`
@@ -87,7 +88,7 @@ Estes dois pontos encaixam assim no projeto:
 | Fase | O que fazer |
 |------|-------------|
 | **Item 2 — durante as experiências** | Usar sempre o mesmo período/símbolo ao comparar hiperparâmetros. Decidir qual configuração é melhor olhando principalmente para **validação**: `val_loss` / `val_mae` no log do Keras, curvas de treino vs validação, e os valores em **`val_metrics.json`** (MAE, RMSE, MAPE em preço real na validação). |
-| **Item 3 — quando já há um vencedor** | Só depois de escolhida a configuração, interpretar **`test_metrics.json`** como estimativa **final** em dados que o modelo não viu no ajuste. Se o resultado for aceitável para o grupo, **mantém-se** essa corrida como versão entregue (artefatos em `model/`) e faz-se o deploy da API. |
+| **Item 3 — quando já há um vencedor** | Só depois de escolhida a configuração, interpretar **`test_metrics.json`** como estimativa **final** em dados que o modelo não viu no ajuste. Se o resultado for aceitável para o grupo, **mantém-se** essa corrida como versão entregue (artefatos em `data/`) e faz-se o deploy da API. |
 
 #### Papel de cada conjunto (parte dos dados)
 
@@ -97,7 +98,7 @@ Estes dois pontos encaixam assim no projeto:
 
 #### O que comparar em cada teste (foco item 2)
 
-Cada `python -m stock_lstm.train ...` **sobrescreve** `model/val_metrics.json` e `model/test_metrics.json`. Ao **final do treino**, o histórico em `model/experiments_history.json` é atualizado: **grava-se uma linha por combinação distinta** de parâmetros (`symbol`, datas, `lookback`, `lstm_units`, `dropout`, `epochs_max`, `batch_size`). Se você rodar de novo **com os mesmos parâmetros**, a entrada correspondente é **substituída** (não duplica).
+Cada `python -m stock_lstm.train ...` **sobrescreve** `data/val_metrics.json` e `data/test_metrics.json`. Ao **final do treino**, o histórico em `data/experiments_history.json` é atualizado: **grava-se uma linha por combinação distinta** de parâmetros (`symbol`, datas, `lookback`, `lstm_units`, `dropout`, `epochs_max`, `batch_size`). Se você rodar de novo **com os mesmos parâmetros**, a entrada correspondente é **substituída** (não duplica).
 
 O bloco de **comparação no terminal não usa todas as corridas de uma vez**: ele compara esta execução só com **uma** baseline — (1) se já existia uma entrada **com os mesmos parâmetros**, compara com essa (nova tentativa vs resultado anterior da mesma config); (2) senão, compara com a **última entrada do arquivo** (corrida anterior registrada, em geral com **parâmetros diferentes**). O vencedor local usa só métricas de **teste** (MAPE, MAE, RMSE — menor é melhor) e o comando `stock_lstm.train` para reproduzir.
 
@@ -136,31 +137,31 @@ Se o **teste** melhora mas a **validação** piora entre duas configs, prefira a
 
 #### Exemplos de baterias de testes (comandos)
 
-Use sempre o mesmo símbolo e intervalo de datas quando quiser **comparar só o efeito dos hiperparâmetros**. Exemplo base alinhado ao enunciado (`DIS`, 2018–2024):
+Use sempre o mesmo símbolo e intervalo de datas quando quiser **comparar só o efeito dos hiperparâmetros**. Exemplo base alinhado ao enunciado (`CSCO`, 2018–2024):
 
 ```bash
 export PYTHONPATH="$(pwd)"
 
 # Teste A — configuração padrão do projeto (referência)
-python -m stock_lstm.train --symbol DIS --start 2018-01-01 --end 2024-07-20 \
+python -m stock_lstm.train --symbol CSCO --start 2018-01-01 --end 2026-05-07 \
   --lookback 60 --epochs 80 --batch-size 32 --lstm-units 64 --dropout 0.2
-# Anotar métricas de VALIDAÇÃO (item 2): terminal ou copiar model/val_metrics.json
+# Anotar métricas de VALIDAÇÃO (item 2): terminal ou copiar data/val_metrics.json
 # Opcionalmente também test_metrics.json para acompanhar o hold-out (não escolher hiperparâmetros só por ele)
 
 # Teste B — janela mais curta (mais reativo a mudanças recentes; pode aumentar ruído)
-python -m stock_lstm.train --symbol DIS --start 2018-01-01 --end 2024-07-20 \
+python -m stock_lstm.train --symbol CSCO --start 2018-01-01 --end 2026-05-07 \
   --lookback 40 --epochs 80 --batch-size 32 --lstm-units 64 --dropout 0.2
 
 # Teste C — mais regularização (combater overfitting se a curva de validação degradar)
-python -m stock_lstm.train --symbol DIS --start 2018-01-01 --end 2024-07-20 \
+python -m stock_lstm.train --symbol CSCO --start 2018-01-01 --end 2026-05-07 \
   --lookback 60 --epochs 80 --batch-size 32 --lstm-units 64 --dropout 0.35
 
 # Teste D — mais capacidade (útil se underfitting: loss de treino e validação altas e próximas)
-python -m stock_lstm.train --symbol DIS --start 2018-01-01 --end 2024-07-20 \
+python -m stock_lstm.train --symbol CSCO --start 2018-01-01 --end 2026-05-07 \
   --lookback 60 --epochs 80 --batch-size 24 --lstm-units 96 --dropout 0.2
 
 # Teste E — lotes maiores (gradientes mais estáveis; pode exigir mais épocas)
-python -m stock_lstm.train --symbol DIS --start 2018-01-01 --end 2024-07-20 \
+python -m stock_lstm.train --symbol CSCO --start 2018-01-01 --end 2026-05-07 \
   --lookback 60 --epochs 100 --batch-size 64 --lstm-units 64 --dropout 0.2
 ```
 
@@ -168,11 +169,11 @@ python -m stock_lstm.train --symbol DIS --start 2018-01-01 --end 2024-07-20 \
 
 #### Como registrar resultados e não perder a melhor versão
 
-Como `model/` é atualizado a cada treino:
+Como `data/` é atualizado a cada treino:
 
-1. O arquivo **`experiments_history.json`** guarda **uma linha por conjunto de parâmetros** (repetir os mesmos parâmetros **substitui** a linha). Use `python -m stock_lstm.compare_experiments` para revisar. Opcionalmente, copie também os JSON em `model/` para pastas por experimento, **ou** anote numa tabela.
+1. O arquivo **`experiments_history.json`** guarda **uma linha por conjunto de parâmetros** (repetir os mesmos parâmetros **substitui** a linha). Use `python -m stock_lstm.compare_experiments` para revisar. Opcionalmente, copie também os JSON em `data/` para pastas por experimento, **ou** anote numa tabela.
 2. **Escolha da melhor config:** com base na **validação** e nas curvas, não só num único número de teste.
-3. Quando decidir a melhor corrida, treine de novo **uma vez** com essa configuração (ou restaure os arquivos salvos) e só então faça o **deploy da API** com esse `model/` (item 3).
+3. Quando decidir a melhor corrida, treine de novo **uma vez** com essa configuração (ou restaure os arquivos salvos) e só então faça o **deploy da API** com esse `data/` (item 3).
 
 #### Checklist rápido
 
@@ -204,7 +205,7 @@ uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
 
 #### O que são esses números na prática?
 
-Você envia uma lista `historical_closes` com **pelo menos** tantos valores quanto o `lookback` do modelo (veja `model/training_config.json` → campo `lookback`; o padrão do projeto é **60**).
+Você envia uma lista `historical_closes` com **pelo menos** tantos valores quanto o `lookback` do modelo (veja `data/training_config.json` → campo `lookback`; o padrão do projeto é **60**).
 
 Na prática, cada número é o **preço de fechamento de um dia de pregão** (idealmente o mesmo tipo de série do treino: fechamento **ajustado** por splits/dividendos, como o `yfinance` com `auto_adjust=True`). A ordem é **cronológica**: do **mais antigo** para o **mais recente**. Os últimos 60 itens são, literalmente, “os últimos 60 fechamentos que você teria visto no gráfico antes do dia que quer prever”.
 
@@ -224,7 +225,7 @@ curl -s -X POST "http://127.0.0.1:8000/predict" \
 
 #### Exemplo completo: buscar fechamentos no Yahoo e chamar a API
 
-Na **raiz do repositório**, com venv ativo, `model/training_config.json` já gerado pelo treino e a API em `http://127.0.0.1:8000`. O script lê `symbol` e `lookback` desse JSON para não errar o tamanho da lista:
+Na **raiz do repositório**, com venv ativo, `data/training_config.json` já gerado pelo treino e a API em `http://127.0.0.1:8000`. O script lê `symbol` e `lookback` desse JSON para não errar o tamanho da lista:
 
 ```bash
 export PYTHONPATH="$(pwd)"
@@ -234,7 +235,7 @@ from pathlib import Path
 import pandas as pd
 import yfinance as yf
 
-cfg = json.loads(Path('model/training_config.json').read_text(encoding='utf-8'))
+cfg = json.loads(Path('data/training_config.json').read_text(encoding='utf-8'))
 ticker = cfg['symbol']
 lookback = int(cfg['lookback'])
 
@@ -261,7 +262,7 @@ Saída típica (valores fictícios):
 {
   "predictions": [98.42],
   "lookback_required": 60,
-  "symbol_trained": "DIS"
+  "symbol_trained": "CSCO"
 }
 ```
 
@@ -271,7 +272,7 @@ Saída típica (valores fictícios):
 
 ### 5. Previsão sem enviar histórico (`GET /predict/latest`)
 
-Se o servidor tiver **rede** até o Yahoo Finance, você pode omitir `historical_closes`: a API lê `symbol` e `lookback` de `model/training_config.json`, baixa os últimos `lookback` fechamentos ajustados (`yfinance`, `auto_adjust=True`) e aplica o mesmo fluxo do `POST /predict`.
+Se o servidor tiver **rede** até o Yahoo Finance, você pode omitir `historical_closes`: a API lê `symbol` e `lookback` de `data/training_config.json`, baixa os últimos `lookback` fechamentos ajustados (`yfinance`, `auto_adjust=True`) e aplica o mesmo fluxo do `POST /predict`.
 
 ```bash
 curl -s "http://127.0.0.1:8000/predict/latest?steps=1" | python -m json.tool
@@ -283,10 +284,10 @@ Resposta típica inclui `data_source: "yfinance"`. Se o Yahoo não devolver preg
 
 ### Build e execução da API
 
-O diretório `model/` no host é montado em `/app/model`. **Treine antes** (localmente ou copiando artefatos) para que a API encontre o modelo.
+O diretório `data/` no host é montado em `/app/data`. **Treine antes** (localmente ou copiando artefatos) para que a API encontre o modelo.
 
 ```bash
-python -m stock_lstm.train   # gera ./model/*
+python -m stock_lstm.train   # gera ./data/*
 docker compose build api
 docker compose up api
 ```
@@ -372,7 +373,7 @@ Após publicar (Render, Fly.io, AWS ECS, GCP Cloud Run, Azure Container Apps, et
 
 - O desempenho preditivo **não** é garantia de retorno financeiro; o foco é didático (séries temporais + deploy).
 - Dados vêm do Yahoo Finance via `yfinance`; indisponibilidade temporária da API pode afetar o treino.
-- Pelo `.gitignore`, os JSON em `model/` (incluindo `experiments_history.json`) não entram no Git por padrão — copie ou exporte o histórico se precisar versioná-lo na entrega.
+- Pelo `.gitignore`, os JSON em `data/` (incluindo `experiments_history.json`) não entram no Git por padrão — copie ou exporte o histórico se precisar versioná-lo na entrega.
 
 ## Licença
 

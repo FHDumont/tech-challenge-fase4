@@ -9,8 +9,8 @@ __pycache__/
 .ipynb_checkpoints/
 
 # Artefatos gerados pelo treino (gerar com python -m stock_lstm.train)
-model/*.keras
-model/*.h5
-model/*.pkl
-model/*.json
-!model/.gitkeep
+data/*.keras
+data/*.h5
+data/*.pkl
+data/*.json
+!data/.gitkeep

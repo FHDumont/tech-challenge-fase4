@@ -1,6 +1,6 @@
 # Imagem da API — multistage: imagem final menor (sem toolchain) e build com cache de pip (BuildKit).
 # Build: DOCKER_BUILDKIT=1 docker compose build
-# Fluxo típico: treinar localmente → pasta model/ com .keras e .pkl → docker compose up.
+# Fluxo típico: treinar localmente → pasta data/ com .keras e .pkl → docker compose up.
 
 # -----------------------------------------------------------------------------
 # Stage 1: dependências Python (compila wheels nativos se necessário)
@@ -49,7 +49,7 @@ COPY --from=builder /opt/venv /opt/venv
 COPY stock_lstm ./stock_lstm
 COPY api ./api
 
-RUN mkdir -p /app/model
+RUN mkdir -p /app/data
 
 EXPOSE 8000
 

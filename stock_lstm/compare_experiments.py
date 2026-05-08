@@ -1,4 +1,4 @@
-"""CLI para listar corridas arquivadas em model/experiments_history.json."""
+"""CLI para listar corridas arquivadas em data/experiments_history.json."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from pathlib import Path
 from stock_lstm.experiment_history import HISTORY_PATH, dump_history_summary
 
 
+# função main — execute `python -m stock_lstm.compare_experiments` para listar o histórico.
 def main() -> None:
     p = argparse.ArgumentParser(
         description="Lista corridas de treino salvas para comparação"

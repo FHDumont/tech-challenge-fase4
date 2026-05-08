@@ -12,48 +12,54 @@ from pydantic import BaseModel, Field
 from stock_lstm.data_pipeline import fetch_recent_closes_yfinance
 from stock_lstm.inference import StockLSTMPredictor
 
-# Esse histograma mede só o tempo dentro da inferência — útil no Prometheus para ver se o modelo está demorando mais do que deveria.
+# Histogram Prometheus — observado nas rotas de predição (inferência LSTM).
 PREDICT_SECONDS = Histogram(
     "stock_lstm_prediction_seconds",
     "Seconds spent in LSTM inference (excluding HTTP serialization)",
     buckets=(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5),
 )
 
+# instância FastAPI `app` — documentação em /docs, métricas em /metrics.
 app = FastAPI(
     title="Stock LSTM — Tech Challenge Fase 4",
     description="REST API for closing-price prediction using an offline-trained LSTM model.",
     version="1.0.0",
 )
 
-# O instrumentator adiciona métricas HTTP padrão no endpoint /metrics, junto com o histograma que definimos acima.
 Instrumentator().instrument(app).expose(app, endpoint="/metrics")
 
 _predictor: StockLSTMPredictor | None = None
 
 
+# função get_predictor — singleton lazy da classe StockLSTMPredictor.
 def get_predictor() -> StockLSTMPredictor:
     global _predictor
-    # Carregamos o modelo uma única vez na primeira predição — assim não lemos o disco pesado a cada requisição.
     if _predictor is None:
         _predictor = StockLSTMPredictor()
     return _predictor
 
 
+# função _predictor_or_503 — HTTP 503 se faltar artefatos em data/.
+def _predictor_or_503() -> StockLSTMPredictor:
+    try:
+        return get_predictor()
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
+
+
+# modelo Pydantic PredictRequest — corpo JSON do POST /predict.
 class PredictRequest(BaseModel):
-    # O cliente envia a série de fechamentos na ordem do tempo, do mais antigo ao mais recente, como faríamos com dados de mercado.
     historical_closes: list[float] = Field(
         ...,
         description="Time series of closing prices (chronological order, oldest first).",
         min_length=1,
     )
-    # Steps é quantos dias à frente queremos; se for mais de um, cada previsão entra na janela seguinte.
     steps: int = Field(
         1, ge=1, le=30, description="Number of future steps (autoregressive)."
     )
 
 
 class PredictResponse(BaseModel):
-    # Retornamos as previsões já em preço real, mais o lookback exigido e o ticker com que o modelo foi treinado, para o cliente validar o pedido.
     predictions: list[float] = Field(
         ...,
         description="Predicted closing prices in real units (inverse-transformed).",
@@ -77,26 +83,21 @@ class PredictLatestResponse(PredictResponse):
     )
 
 
+# rota GET /health — checagem de disponibilidade do serviço.
 @app.get("/health")
 def health() -> dict:
-    # Resposta mínima para quem só quer saber se o serviço está no ar — comum em Docker ou em health checks.
     return {"status": "ok"}
 
 
+# rota POST /predict — chama StockLSTMPredictor.predict_next.
 @app.post("/predict", response_model=PredictResponse)
 def predict(body: PredictRequest) -> PredictResponse:
-    try:
-        pred = get_predictor()
-    except FileNotFoundError as e:
-        # Sem a pasta model preenchida, não dá para prever — retornamos 503 para indicar serviço indisponível por falta de artefatos.
-        raise HTTPException(status_code=503, detail=str(e)) from e
+    pred = _predictor_or_503()
 
-    # Marcamos o instante antes da inferência para o Prometheus registrar quanto tempo o modelo levou.
     t0 = time.perf_counter()
     try:
         out = pred.predict_next(body.historical_closes, steps=body.steps)
     except ValueError as e:
-        # Por exemplo, lista de preços mais curta que o lookback — aí o pedido é inválido e respondemos 400.
         raise HTTPException(status_code=400, detail=str(e)) from e
     finally:
         PREDICT_SECONDS.observe(time.perf_counter() - t0)
@@ -108,6 +109,7 @@ def predict(body: PredictRequest) -> PredictResponse:
     )
 
 
+# rota GET /predict/latest — fetch_recent_closes_yfinance + predict_next.
 @app.get("/predict/latest", response_model=PredictLatestResponse)
 def predict_latest(
     steps: int = Query(
@@ -118,10 +120,7 @@ def predict_latest(
     Fetches the last `lookback` closes for the ticker in `training_config.json` from Yahoo Finance
     and runs the same inference path as `POST /predict` — the price list is not sent in the request.
     """
-    try:
-        pred = get_predictor()
-    except FileNotFoundError as e:
-        raise HTTPException(status_code=503, detail=str(e)) from e
+    pred = _predictor_or_503()
 
     t0 = time.perf_counter()
     try:
