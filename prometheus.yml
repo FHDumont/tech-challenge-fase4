@@ -1,0 +1,12 @@
+# Configuração do Prometheus: de quanto em quanto tempo buscar métricas na API.
+# No vídeo: mostrar Targets → stock-lstm-api UP e consultar métricas como http_request_duration_seconds.
+
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: stock-lstm-api
+    metrics_path: /metrics
+    static_configs:
+      # Nome do serviço Docker: o Prometheus (outro container) acessa a API por esta rede interna
+      - targets: ["api:8000"]

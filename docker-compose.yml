@@ -1,0 +1,25 @@
+# Compose: API + Prometheus (requisito 5 — monitoramento em produção).
+# API expõe /metrics; Prometheus faz scrape periódico para gráficos e alertas.
+
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./model:/app/model
+    environment:
+      - PYTHONPATH=/app
+    working_dir: /app
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+    depends_on:
+      - api
