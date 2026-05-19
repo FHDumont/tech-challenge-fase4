@@ -57,7 +57,7 @@ export PYTHONPATH="$(pwd)"  # Windows: set PYTHONPATH=%CD%
 ### 2. Treinar o modelo
 
 ```bash
-python -m stock_lstm.train --symbol CSCO --start 2018-01-01 --end 2026-05-07
+python -m stock_lstm.train --symbol CSCO --start 2018-01-01 --end 2026-05-18
 ```
 
 Parâmetros úteis: `--lookback 60`, `--epochs 80`, `--batch-size 32`, `--lstm-units 64`, `--dropout 0.2`.
@@ -93,14 +93,25 @@ Exemplos de variações (mesmo símbolo e datas para comparar só hiperparâmetr
 ```bash
 export PYTHONPATH="$(pwd)"
 
-python -m stock_lstm.train --symbol CSCO --start 2018-01-01 --end 2026-05-07 \
+# Teste A — configuração padrão do projeto (referência)
+python -m stock_lstm.train --symbol CSCO --start 2018-01-01 --end 2026-05-18 \
   --lookback 60 --epochs 80 --batch-size 32 --lstm-units 64 --dropout 0.2
 
-python -m stock_lstm.train --symbol CSCO --start 2018-01-01 --end 2026-05-07 \
+# Teste B — janela mais curta (mais reativo a mudanças recentes; pode aumentar ruído)
+python -m stock_lstm.train --symbol CSCO --start 2018-01-01 --end 2026-05-18 \
   --lookback 40 --epochs 80 --batch-size 32 --lstm-units 64 --dropout 0.2
 
-python -m stock_lstm.train --symbol CSCO --start 2018-01-01 --end 2026-05-07 \
+# Teste C — mais regularização (combater overfitting se a curva de validação degradar)
+python -m stock_lstm.train --symbol CSCO --start 2018-01-01 --end 2026-05-18 \
   --lookback 60 --epochs 80 --batch-size 32 --lstm-units 64 --dropout 0.35
+
+# Teste D — mais capacidade (útil se underfitting: loss de treino e validação altas e próximas)
+python -m stock_lstm.train --symbol CSCO --start 2018-01-01 --end 2026-05-18 \
+  --lookback 60 --epochs 80 --batch-size 24 --lstm-units 96 --dropout 0.2
+
+# Teste E — lotes maiores (gradientes mais estáveis; pode exigir mais épocas)
+python -m stock_lstm.train --symbol CSCO --start 2018-01-01 --end 2026-05-18 \
+  --lookback 60 --epochs 100 --batch-size 64 --lstm-units 64 --dropout 0.2
 ```
 
 ### 4. Subir a API
